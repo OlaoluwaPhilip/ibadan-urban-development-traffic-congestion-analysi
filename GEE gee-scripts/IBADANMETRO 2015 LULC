@@ -1,0 +1,183 @@
+//======================================================
+// Landsat 7 TOA (2010)
+//======================================================
+
+var image = ee.ImageCollection("LANDSAT/LE07/C02/T1_TOA")
+    .filterDate('2010-01-01', '2010-12-31')
+    .filterBounds(Ibadanmetro)
+    .median()
+    .clip(Ibadanmetro);
+
+//======================================================
+// TRUE COLOUR
+//======================================================
+
+var visParams = {
+  bands: ['B3', 'B2', 'B1'],
+  min: 0,
+  max: 0.3
+};
+
+Map.addLayer(image, visParams, 'Landsat 7 TOA (2010)');
+
+//======================================================
+// FALSE COLOUR
+//======================================================
+
+Map.addLayer(image, {
+  bands: ['B4', 'B3', 'B2'],
+  min: 0,
+  max: 0.4
+}, 'False Colour (2010)');
+
+Map.centerObject(Ibadanmetro, 10);
+
+//======================================================
+// DEFINE CLASS LABEL
+//======================================================
+
+var label = 'LULC';
+
+//======================================================
+// LANDSAT 7 BANDS
+//======================================================
+
+var bands = [
+  'B1', // Blue
+  'B2', // Green
+  'B3', // Red
+  'B4', // NIR
+  'B5', // SWIR 1
+  'B7'  // SWIR 2
+];
+
+//======================================================
+// MERGE TRAINING SAMPLES
+//======================================================
+
+var training = water
+    .merge(Builtup)
+    .merge(Vegetation)
+    .merge(Bareland);
+
+print('Training Samples', training);
+print('Total Samples', training.size());
+
+//======================================================
+// SAMPLE TRAINING DATA
+//======================================================
+
+var trainingSample = image.select(bands).sampleRegions({
+  collection: training,
+  properties: [label],
+  scale: 30,
+  geometries: true
+});
+
+print('Training Dataset', trainingSample);
+
+//======================================================
+// SPLIT TRAINING & VALIDATION (80/20)
+//======================================================
+
+var random = trainingSample.randomColumn('random', 42);
+
+var trainSet = random.filter(ee.Filter.lt('random', 0.8));
+
+var testSet = random.filter(ee.Filter.gte('random', 0.8));
+
+print('Training Size', trainSet.size());
+print('Validation Size', testSet.size());
+
+//======================================================
+// RANDOM FOREST
+//======================================================
+
+var classifier = ee.Classifier.smileRandomForest({
+  numberOfTrees: 100,
+  seed: 42
+}).train({
+  features: trainSet,
+  classProperty: label,
+  inputProperties: bands
+});
+
+//======================================================
+// CLASSIFY IMAGE
+//======================================================
+
+var imageClassified = image.select(bands).classify(classifier);
+
+//======================================================
+// DISPLAY CLASSIFICATION
+//======================================================
+
+Map.addLayer(imageClassified, {
+  min: 0,
+  max: 3,
+  palette: [
+    '0000FF', // Water
+    'FF0000', // Built-up
+    '008000', // Vegetation
+    'FFFF00'  // Bareland
+  ]
+}, 'LULC 2010');
+
+//======================================================
+// ACCURACY ASSESSMENT
+//======================================================
+
+var validation = testSet.classify(classifier);
+
+var confusionMatrix = validation.errorMatrix(label, 'classification');
+
+print('Confusion Matrix', confusionMatrix);
+print('Overall Accuracy', confusionMatrix.accuracy());
+print('Kappa', confusionMatrix.kappa());
+print('Producer Accuracy', confusionMatrix.producersAccuracy());
+print('User Accuracy', confusionMatrix.consumersAccuracy());
+
+//======================================================
+// AREA STATISTICS
+//======================================================
+
+var histogram = imageClassified.reduceRegion({
+  reducer: ee.Reducer.frequencyHistogram(),
+  geometry: Ibadanmetro,
+  scale: 30,
+  maxPixels: 1e13
+});
+
+var counts = ee.Dictionary(histogram.get('classification'));
+
+print('Pixel Counts', counts);
+
+var pixelArea = 900;
+
+var classAreaHa = counts.map(function(key, value) {
+  return ee.Number(value).multiply(pixelArea).divide(10000);
+});
+
+print('Area (ha)', classAreaHa);
+
+var totalArea = ee.Number(classAreaHa.values().reduce(ee.Reducer.sum()));
+
+print('Total Area (ha)', totalArea);
+
+var percentArea = classAreaHa.map(function(key, value) {
+  return ee.Number(value).divide(totalArea).multiply(100);
+});
+
+print('Percentage Area (%)', percentArea);
+
+//======================================================
+// EXPORT
+//======================================================
+
+Export.image.toDrive({
+  image: imageClassified,
+  description: 'Ibadan_LULC_2010_RF',
+  region: Ibadanmetro,
+  scale: 30,
+  maxPixels: 1e13
+});
