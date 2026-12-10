@@ -1,0 +1,198 @@
+//======================================================
+// Sentinel-2 Surface Reflectance (2020)
+//======================================================
+
+var image = ee.ImageCollection("COPERNICUS/S2_SR_HARMONIZED")
+    .filterDate('2020-01-01', '2020-12-31')
+    .filterBounds(Ibadanmetro)
+    .filter(ee.Filter.lt('CLOUDY_PIXEL_PERCENTAGE', 20))
+    .median()
+    .clip(Ibadanmetro);
+
+//======================================================
+// True Colour Composite
+//======================================================
+
+var trueColour = {
+  bands: ['B4', 'B3', 'B2'],
+  min: 0,
+  max: 3000
+};
+
+Map.addLayer(image, trueColour, 'Sentinel-2 True Colour (2020)');
+
+//======================================================
+// False Colour Composite
+//======================================================
+
+var falseColour = {
+  bands: ['B8', 'B4', 'B3'],
+  min: 0,
+  max: 3000
+};
+
+Map.addLayer(image, falseColour, 'Sentinel-2 False Colour (2020)');
+
+Map.centerObject(Ibadanmetro, 10);
+
+var label = 'LULC';
+
+//======================================================
+// SELECT PREDICTOR BANDS
+//======================================================
+
+var bands = [
+  'B2',   // Blue
+  'B3',   // Green
+  'B4',   // Red
+  'B8',   // NIR
+  'B11',  // SWIR 1
+  'B12'   // SWIR 2
+];
+
+// Create predictor image
+var predictor = image.select(bands);
+
+//======================================================
+// MERGE TRAINING SAMPLES
+//======================================================
+
+var training = water
+    .merge(Builtup)
+    .merge(Vegetation)
+    .merge(Bareland);
+
+print('Training Samples', training);
+
+//======================================================
+// SAMPLE TRAINING DATA
+//======================================================
+
+var samples = predictor.sampleRegions({
+  collection: training,
+  properties: [label],
+  scale: 10,
+  geometries: true
+});
+
+print('Training Samples', samples);
+
+//======================================================
+// SPLIT INTO TRAINING (80%) AND TEST (20%)
+//======================================================
+
+var withRandom = samples.randomColumn('random');
+
+var trainSet = withRandom.filter(ee.Filter.lt('random', 0.8));
+
+var testSet = withRandom.filter(ee.Filter.gte('random', 0.8));
+
+print('Training Features', trainSet.size());
+print('Testing Features', testSet.size());
+
+//======================================================
+// TRAIN RANDOM FOREST
+//======================================================
+
+var classifier = ee.Classifier.smileRandomForest({
+  numberOfTrees: 100,
+  seed: 1
+}).train({
+  features: trainSet,
+  classProperty: label,
+  inputProperties: bands
+});
+
+//======================================================
+// CLASSIFY IMAGE
+//======================================================
+
+var classified = predictor.classify(classifier);
+
+//======================================================
+// DISPLAY CLASSIFICATION
+//======================================================
+
+Map.addLayer(classified, {
+  min: 0,
+  max: 3,
+  palette: [
+    '#0000FF', // Water
+    '#FF0000', // Built-up
+    '#008000', // Vegetation
+    '#FFFF00'  // Bareland
+  ]
+}, 'LULC 2020');
+
+//======================================================
+// VALIDATION
+//======================================================
+
+var validated = testSet.classify(classifier);
+
+var confusionMatrix = validated.errorMatrix(label, 'classification');
+
+print('Confusion Matrix', confusionMatrix);
+print('Overall Accuracy', confusionMatrix.accuracy());
+print('Kappa', confusionMatrix.kappa());
+print('Producer Accuracy', confusionMatrix.producersAccuracy());
+print('User Accuracy', confusionMatrix.consumersAccuracy());
+//======================================================
+// AREA STATISTICS
+//======================================================
+// AREA STATISTICS (Standardized to 30 m)
+//======================================================
+
+// Reproject to Landsat 30 m grid for consistent area comparison
+var classified30 = classified
+  .reproject({
+    crs: image.select('B2').projection(),
+    scale: 30
+  })
+  .clip(Ibadanmetro);
+
+var histogram = classified30.reduceRegion({
+  reducer: ee.Reducer.frequencyHistogram(),
+  geometry: Ibadanmetro,
+  scale: 30,
+  maxPixels: 1e13,
+  tileScale: 4
+});
+
+var counts = ee.Dictionary(histogram.get('classification'));
+
+print('Pixel Counts', counts);
+
+// Landsat pixel area (30 × 30 = 900 m²)
+var pixelArea = 900;
+
+var classAreaHa = counts.map(function(key, value) {
+  return ee.Number(value)
+    .multiply(pixelArea)
+    .divide(10000);
+});
+
+print('Area (ha)', classAreaHa);
+
+var totalArea = ee.Number(classAreaHa.values().reduce(ee.Reducer.sum()));
+
+print('Total Area (ha)', totalArea);
+
+var percentArea = classAreaHa.map(function(key, value) {
+  return ee.Number(value)
+    .divide(totalArea)
+    .multiply(100);
+});
+
+print('Percentage Area (%)', percentArea);
+// EXPORT
+//======================================================
+
+Export.image.toDrive({
+  image: classified,
+  description: 'Ibadan_LULC_2020_RF',
+  folder: 'GEE',
+  region: Ibadanmetro,
+  scale: 10,
+  maxPixels: 1e13
+});
