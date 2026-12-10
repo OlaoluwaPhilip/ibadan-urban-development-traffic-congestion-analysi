@@ -1,0 +1,45 @@
+# Research Results and Findings
+
+This section presents the major findings from the analysis of uncontrolled urban development, land-use and land-cover changes, and traffic congestion hotspots in Ibadan Metropolis.
+
+## 1. Land Use and Land Cover Changes (2005–2025)
+
+The analysis revealed a substantial increase in built-up areas across Ibadan Metropolis.
+
+- Built-up area increased from 6,575 hectares (51.27%) in 2005 to 8,247 hectares (64.24%) in 2025.
+- Vegetation cover declined from 36.20% to 30.36% over the same period.
+
+## 2. Classification Accuracy Assessment
+
+The Random Forest classification produced overall accuracy values ranging from 76.1% to 91.4%, with Kappa coefficients between 0.665 and 0.882 across the study periods.
+
+## 3. Urban Development and Setback Compliance
+
+The building footprint assessment indicated that 90.18% of the built-up area complied with the assessed statutory planning setbacks.
+
+Road setback encroachment accounted for approximately 96.17 hectares, representing about 79% of the total identified encroached area.
+
+Notable encroachment concentrations included Onireke, Beere Road, and the Sabo–Oja'ba–Dugbe axis.
+
+## 4. Traffic Congestion Hotspots
+
+Traffic observations identified variations in congestion across selected road corridors and junctions.
+
+Bodija Market/Ojurin and Mokola Roundabout recorded significant evening traffic peaks, while Idi-Ape did not show a statistically significant difference between morning and evening observations.
+
+## 5. Relationship Between Urban Development and Traffic Congestion
+
+Spatial and statistical analyses were used to examine the relationship between urban development patterns and traffic congestion hotspots.
+
+## 6. Research Outputs
+
+The project outputs include:
+
+- Land-use and land-cover maps.
+- Urban expansion and change detection maps.
+- Building footprint and setback assessment maps.
+- Urban encroachment hotspot maps.
+- Traffic congestion hotspot maps.
+- Statistical analysis results.
+
+**Note:** These findings are drawn from the research document. Maps, tables, scripts and supporting outputs should be uploaded separately where available and authorised for sharing.
