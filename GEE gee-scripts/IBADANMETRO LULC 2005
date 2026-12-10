@@ -1,0 +1,218 @@
+// ============================================
+// STEP 1: Quick check - is Landsat 5 available for Ibadan?
+// ============================================
+
+var l5test = ee.ImageCollection("LANDSAT/LT05/C02/T1_TOA")
+    .filterDate('2004-06-01', '2006-06-01')
+    .filterBounds(Ibadanmetro);
+
+print('L5 images (no cloud filter, wider window):', l5test.size());
+print('L5 dates:', l5test.aggregate_array('DATE_ACQUIRED'));
+
+// ============================================
+// STEP 2: Landsat 7 TOA Composite
+// ============================================
+
+var collection = ee.ImageCollection("LANDSAT/LE07/C02/T1_TOA")
+    .filterDate('2004-01-01', '2006-12-31')
+    .filterBounds(Ibadanmetro)
+    .filter(ee.Filter.lt('CLOUD_COVER',40));
+
+print('Number of L7 images:', collection.size());
+
+var image = collection.median().clip(Ibadanmetro);
+
+// ============================================
+// STEP 3: Gap Filling
+// ============================================
+
+function fillGaps(img){
+  var filled = img.focal_mean(3,'square','pixels',3);
+  return filled.blend(img);
+}
+
+var imageFilled = fillGaps(image);
+
+// ============================================
+// STEP 4: Display Image
+// ============================================
+
+Map.centerObject(Ibadanmetro,10);
+
+Map.addLayer(imageFilled,{
+  bands:['B3','B2','B1'],
+  min:0,
+  max:0.3
+},'True Colour 2005');
+
+Map.addLayer(imageFilled,{
+  bands:['B4','B3','B2'],
+  min:0,
+  max:0.4
+},'False Colour 2005');
+
+// ============================================
+// STEP 5: Training Data
+// ============================================
+
+var label = 'LULC';
+
+var bands = [
+'B1',
+'B2',
+'B3',
+'B4',
+'B5',
+'B7'
+];
+
+var training = water
+.merge(Builtup)
+.merge(Vegetation)
+.merge(Bareland);
+
+print('Training Samples',training);
+print('Total Samples',training.size());
+
+// ============================================
+// STEP 6: Sample Training Data
+// ============================================
+
+var trainingSample = imageFilled.select(bands).sampleRegions({
+  collection:training,
+  properties:[label],
+  scale:30,
+  geometries:true
+});
+
+print(trainingSample);
+
+// ============================================
+// STEP 7: Split Data
+// ============================================
+
+var random = trainingSample.randomColumn('random',42);
+
+var trainSet = random.filter(ee.Filter.lt('random',0.8));
+
+var testSet = random.filter(ee.Filter.gte('random',0.8));
+
+print('Training Size',trainSet.size());
+print('Testing Size',testSet.size());
+
+// ============================================
+// STEP 8: Random Forest
+// ============================================
+
+var classifier = ee.Classifier.smileRandomForest({
+  numberOfTrees:100,
+  seed:42
+}).train({
+  features:trainSet,
+  classProperty:label,
+  inputProperties:bands
+});
+
+// ============================================
+// STEP 9: Classification
+// ============================================
+
+var imageClassified = imageFilled.select(bands).classify(classifier);
+
+// ============================================
+// STEP 10: Display Classification
+// ============================================
+
+Map.addLayer(imageClassified,{
+  min:0,
+  max:3,
+  palette:[
+    '0000FF',
+    'FF0000',
+    '008000',
+    'FFFF00'
+  ]
+},'LULC 2005');
+
+// ============================================
+// STEP 11: Accuracy Assessment
+// ============================================
+
+var validation = testSet.classify(classifier);
+
+var confusionMatrix = validation.errorMatrix(label,'classification');
+
+print('Confusion Matrix',confusionMatrix);
+print('Overall Accuracy',confusionMatrix.accuracy());
+print('Kappa',confusionMatrix.kappa());
+print('Producer Accuracy',confusionMatrix.producersAccuracy());
+print('User Accuracy',confusionMatrix.consumersAccuracy());
+
+// ============================================
+// STEP 12: Area Statistics
+// ============================================
+
+var histogram = imageClassified.reduceRegion({
+  reducer: ee.Reducer.frequencyHistogram(),
+  geometry: Ibadanmetro,
+  scale: 30,
+  maxPixels: 1e13
+});
+
+print('Histogram', histogram);
+
+var counts = ee.Dictionary(histogram.get('classification'));
+
+print('Pixel Counts', counts);
+
+// Landsat pixel size = 30m × 30m
+
+var pixelArea = 900;
+
+// Area in hectares
+
+var classAreaHa = counts.map(function(key,value){
+  return ee.Number(value)
+      .multiply(pixelArea)
+      .divide(10000);
+});
+
+print('Area (ha)',classAreaHa);
+
+// Area in km²
+
+var classAreaKm2 = counts.map(function(key,value){
+  return ee.Number(value)
+      .multiply(pixelArea)
+      .divide(1000000);
+});
+
+print('Area (km²)',classAreaKm2);
+
+// Total Area
+
+var totalArea = ee.Number(classAreaKm2.values().reduce(ee.Reducer.sum()));
+
+print('Total Area (km²)',totalArea);
+
+// Percentage
+
+var percentArea = classAreaKm2.map(function(key,value){
+  return ee.Number(value)
+      .divide(totalArea)
+      .multiply(100);
+});
+
+print('Percentage Area (%)',percentArea);
+
+// ============================================
+// STEP 13: Export
+// ============================================
+
+Export.image.toDrive({
+  image:imageClassified,
+  description:'Ibadan_LULC_2005_RF',
+  region:Ibadanmetro,
+  scale:30,
+  maxPixels:1e13
+});
