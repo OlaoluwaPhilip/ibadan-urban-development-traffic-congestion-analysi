@@ -1,0 +1,33 @@
+# Research Methodology
+
+This section describes the methods and analytical procedures used to investigate uncontrolled urban development and traffic congestion hotspots in Ibadan Metropolis.
+
+## 1. Satellite Data Acquisition and Preprocessing
+Landsat and Sentinel-2 satellite imagery were acquired for the study periods (2005, 2010, 2015, 2020 and 2025). The imagery was processed in Google Earth Engine for land-use and land-cover analysis.
+
+## 2. Land Use and Land Cover Classification
+A supervised Random Forest classification algorithm was implemented in Google Earth Engine to classify the study area into major land-use and land-cover categories.
+
+## 3. Change Detection Analysis
+Post-classification comparison was used to examine spatial and temporal changes in land use and land cover between 2005 and 2025.
+
+## 4. Urban Development and Setback Assessment
+Building footprints were assessed against applicable statutory planning setbacks, including road, river, stream, railway and power transmission corridors. Buffering and overlay analysis were used to identify areas of encroachment.
+
+## 5. Traffic Congestion Analysis
+Traffic observations were conducted at selected road corridors and junctions during morning, afternoon and evening periods to examine traffic patterns and congestion levels.
+
+## 6. Hotspot Analysis
+Kernel Density Estimation (KDE) was applied to identify concentrations of urban encroachment and traffic congestion hotspots.
+
+## 7. Statistical Analysis
+Descriptive statistics, Pearson and Spearman correlation analyses, Ordinary Least Squares (OLS) and log-linear regression were employed to examine relationships between urban development patterns and traffic congestion.
+
+## Software and Tools
+- Google Earth Engine
+- QGIS
+- ArcGIS
+- Microsoft Excel
+- Statistical analysis tools
+
+**Note:** This section provides an overview of the research methodology. Detailed scripts and supporting datasets will be added where available and authorised for sharing.
